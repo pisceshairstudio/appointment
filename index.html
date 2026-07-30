@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PISCES HAIR STUDIO - 预约系统</title>
+    <!-- Firebase Compat SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --bg-color: #f8f9fa;
+            --border-color: #dee2e6;
+            --accent-color: #d35400;
+            --night-color: #34495e;
+        }
+        /* 锁死网页外层，禁止全局回弹，变成 App 模式 */
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; 
+            overscroll-behavior: none; 
+            background-color: var(--bg-color);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #333;
+            display: flex;
+            flex-direction: column; 
+        }
+        .header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 6px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 20;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            flex-wrap: wrap;
+            gap: 10px;
+            flex-shrink: 0; 
+        }
+        .brand-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .brand-logo {
+            height: 55px; /* 保留你的 55px 专属设置 */
+            max-width: 200px; /* 保留你的 200px 专属设置 */
+            object-fit: contain;
+        }
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-grow: 1;
+            justify-content: center;
+        }
+        .header button {
+            background-color: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 6px 8px;
+            border-radius: 5px;
+            font-size: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .header button:active {
+            background-color: rgba(255,255,255,0.4);
+        }
+        .btn-settings {
+            background-color: var(--accent-color) !important;
+            font-weight: bold;
+        }
+        .date-picker-container {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(0,0,0,0.2);
+            padding: 4px 12px;
+            border-radius: 20px;
+        }
+        input[type="date"] {
+            padding: 4px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            outline: none;
+            background: transparent;
+            color: white;
+            color-scheme: dark;
+        }
+        #dayOfWeek {
+            font-size: 14px;
+            font-weight: bold;
+            color: #f1c40f;
+            white-space: nowrap;
+        }
+        
+        .table-wrapper {
+            flex-grow: 1; 
+            overflow-x: auto;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch; 
+            overscroll-behavior: contain; 
+        }
+
+        /* 动画专用外壳，确保滑动时不影响表格内的锁定布局 */
+        #animationWrapper {
+            width: 100%;
+            will-change: transform, opacity;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            min-width: 600px;
+        }
+        th, td {
+            border-right: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--border-color);
+            padding: 12px 8px;
+            text-align: center;
+            vertical-align: top;
+            min-width: 100px;
+        }
+        th {
+            background-color: #fff;
+            color: var(--primary-color);
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            cursor: pointer;
+            user-select: none;
+        }
+        th:hover {
+            background-color: #f1f3f5;
+        }
+        td:first-child {
+            position: sticky;
+            left: 0;
+            background-color: #f1f3f5;
+            font-weight: bold;
+            z-index: 5;
+            width: 60px;
+            min-width: 60px;
+            font-size: 12px;
+            padding: 12px 2px;
+            white-space: nowrap;
+        }
+        th:first-child {
+            position: sticky;
+            left: 0;
+            top: 0;
+            z-index: 12;
+            background-color: #f1f3f5;
+            cursor: default;
+            width: 60px;
+            min-width: 60px;
+            font-size: 12px;
+            padding: 12px 2px;
+            white-space: nowrap;
+        }
+        td {
+            background-color: #fff;
+            cursor: text;
+            font-size: 14px;
+        }
+        td.on-leave-cell {
+            background-color: #fadbd8 !important;
+            color: #78281f;
+            cursor: not-allowed;
+        }
+        th.on-leave-header {
+            background-color: #f5b7b1 !important;
+            color: #78281f;
+        }
+        td:focus {
+            outline: 2px solid #3498db;
+            outline-offset: -2px;
+            background-color: #e8f4f8;
+        }
+        td[contenteditable="true"]:empty:before {
+            content: attr(data-placeholder);
+            color: #ced4da;
+            font-size: 11px;
+            display: block;
+        }
+        td[contenteditable="true"]:focus:before {
+            content: "";
+        }
+        .toggle-row td {
+            background-color: var(--night-color) !important;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            padding: 10px;
+            z-index: 1;
+            border: none;
+            position: relative;
+        }
+        .toggle-row td:hover {
+            background-color: #2c3e50 !important;
+        }
+        .late-hour-row {
+            display: none;
+            background-color: #fafbfc;
+        }
+        .table-footer-cell {
+            background-color: var(--primary-color) !important;
+            color: rgba(255,255,255,0.7) !important;
+            text-align: center !important;
+            padding: 15px !important;
+            font-size: 12px !important;
+            letter-spacing: 1px !important;
+            border: none !important;
+            position: static !important;
+        }
+        .save-indicator {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background-color: #27ae60;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* 切换过渡动画 Keyframes */
+        .slide-out-left { animation: slideOutLeft 0.15s forwards ease-in; }
+        .slide-out-right { animation: slideOutRight 0.15s forwards ease-in; }
+        .slide-in-right { animation: slideInRight 0.15s forwards ease-out; }
+        .slide-in-left { animation: slideInLeft 0.15s forwards ease-out; }
+        .fade-out { animation: fadeOut 0.15s forwards ease-in; }
+        .fade-in { animation: fadeIn 0.15s forwards ease-out; }
+
+        @keyframes slideOutLeft {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(-30px); opacity: 0; }
+        }
+        @keyframes slideOutRight {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(30px); opacity: 0; }
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(30px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes slideInLeft {
+            from { transform: translateX(-30px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <button class="btn-settings" id="btnEditStaff" onclick="editStaff()">⚙️ 更改理发师</button>
+        
+        <div class="brand-container">
+            <img src="logo.png" alt="PISCES HAIR STUDIO" class="brand-logo" onerror="this.style.display='none'">
+        </div>
+
+        <div class="header-controls">
+            <button id="btnPrevDay" onclick="changeDate(-1)">◀ 前一天</button>
+            <div class="date-picker-container">
+                <input type="date" id="datePicker" onchange="loadDate()">
+                <span id="dayOfWeek"></span>
+            </div>
+            <button id="btnNextDay" onclick="changeDate(1)">后一天 ▶</button>
+        </div>
+    </div>
+
+    <div class="table-wrapper">
+        <!-- 动画包裹层 -->
+        <div id="animationWrapper">
+            <table id="scheduleTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+                <tfoot id="tableFoot">
+                    <tr>
+                        <td id="footerCell" class="table-footer-cell">PISCES HAIR STUDIO • ALL RIGHTS RESERVED</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div id="saveIndicator" class="save-indicator">已实时同步云端</div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCSvU7E7oAHdgnXfqf4t-WRS6xYgdkr0I",
+            authDomain: "pisces-appointment-system.firebaseapp.com",
+            databaseURL: "https://pisces-appointment-system-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "pisces-appointment-system",
+            storageBucket: "pisces-appointment-system.firebasestorage.app",
+            messagingSenderId: "984025840984",
+            appId: "1:984025840984:web:a7e69f9afa23c22911b92d"
+        };
+
+        let db = null;
+        try {
+            if (firebaseConfig.apiKey !== "YOUR_API_KEY") {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+            }
+        } catch (e) {
+            console.error("Firebase Init Error:", e);
+        }
+
+        const i18n = {
+            zh: {
+                docTitle: "PISCES HAIR STUDIO - 预约系统",
+                editStaff: "⚙️ 更改理发师",
+                prevDay: "◀ 前一天",
+                nextDay: "后一天 ▶",
+                timeCol: "Time",
+                saveMsg: "已实时同步云端 ☁️",
+                showLate: "▼ 展开晚间时段 (8:00 PM - 3:00 AM) ▼",
+                hideLate: "▲ 收起晚间时段 (8:00 PM - 3:00 AM) ▲",
+                staffPrompt: "请输入理发师名字（请用逗号 , 分开）：",
+                days: ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"],
+                placeholder: "点击输入",
+                leaveStatus: " [休假]",
+                confirmLeave: "确定要将 【{name}】 设为休假吗？（原有内容会保留）",
+                confirmNormal: "确定要将 【{name}】 恢复为正常上班吗？"
+            },
+            en: {
+                docTitle: "PISCES HAIR STUDIO - Appointment System",
+                editStaff: "⚙️ Edit Staff",
+                prevDay: "◀ Prev",
+                nextDay: "Next ▶",
+                timeCol: "Time",
+                saveMsg: "Synced to Cloud ☁️",
+                showLate: "▼ Show Late Hours (8:00 PM - 3:00 AM) ▼",
+                hideLate: "▲ Hide Late Hours (8:00 PM - 3:00 AM) ▲",
+                staffPrompt: "Enter staff names (separated by commas ,):",
+                days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+                placeholder: "Tap to type",
+                leaveStatus: " [OFF]",
+                confirmLeave: "Set {name} to ON LEAVE? (Existing appointments will be kept)",
+                confirmNormal: "Restore {name} to NORMAL working status?"
+            },
+            ms: {
+                docTitle: "PISCES HAIR STUDIO - Sistem Temujanji",
+                editStaff: "⚙️ Tukar Staf",
+                prevDay: "◀ Sebelum",
+                nextDay: "Seterusnya ▶",
+                timeCol: "Masa",
+                saveMsg: "Telah Disimpan di Awan ☁️",
+                showLate: "▼ Tunjuk Syif Malam (8:00 PM - 3:00 AM) ▼",
+                hideLate: "▲ Sembunyi Syif Malam (8:00 PM - 3:00 AM) ▲",
+                staffPrompt: "Masukkan nama staf (pisahkan dengan koma ,):",
+                days: ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"],
+                placeholder: "Tekan & Taip",
+                leaveStatus: " [Cuti]",
+                confirmLeave: "Set {name} kepada CUTI? (Kandungan sedia ada akan disimpan)",
+                confirmNormal: "Pulihkan {name} kepada bekerja normal?"
+            }
+        };
+
+        let userLang = navigator.language || navigator.userLanguage;
+        let langCode = 'en';
+        if (userLang.toLowerCase().includes('zh')) {
+            langCode = 'zh';
+        } else if (userLang.toLowerCase().includes('ms')) {
+            langCode = 'ms';
+        }
+        const t = i18n[langCode];
+
+        const regularTimes = [
+            "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM", "1:00 PM", "1:30 PM", 
+            "2:00 PM", "2:30 PM", "3:00 PM", "3:30 PM", "4:00 PM", "4:30 PM", 
+            "5:00 PM", "5:30 PM", "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM"
+        ];
+        
+        const lateTimes = [
+            "8:00 PM", "8:30 PM", "9:00 PM", "9:30 PM", "10:00 PM", "10:30 PM", 
+            "11:00 PM", "11:30 PM", "12:00 AM", "12:30 AM", "1:00 AM", "1:30 AM", 
+            "2:00 AM", "2:30 AM", "3:00 AM"
+        ];
+        
+        let defaultStaffs = ["Gary", "Elvin", "Winnie", "Aries", "Yuna", "Walk In"];
+        let staffs = defaultStaffs;
+        
+        // 你的本地日期获取逻辑（完美修复半夜显示昨天的问题）
+        let localDateObj = new Date();
+        let localYear = localDateObj.getFullYear();
+        let localMonth = String(localDateObj.getMonth() + 1).padStart(2, '0');
+        let localDay = String(localDateObj.getDate()).padStart(2, '0');
+        let currentDate = `${localYear}-${localMonth}-${localDay}`;
+
+        let showLateHours = false;
+        let currentListener = null;
+        let leaveStatusData = {};
+        let cachedAppointments = {};
+
+        function init() {
+            document.title = t.docTitle;
+            document.getElementById('btnEditStaff').innerText = t.editStaff;
+            document.getElementById('btnPrevDay').innerText = t.prevDay;
+            document.getElementById('btnNextDay').innerText = t.nextDay;
+            document.getElementById('saveIndicator').innerText = t.saveMsg;
+            
+            document.getElementById('datePicker').value = currentDate;
+            updateDayOfWeek();
+
+            if (db) {
+                db.ref('config/staffs').on('value', (snapshot) => {
+                    if (snapshot.exists()) {
+                        staffs = snapshot.val();
+                    } else {
+                        staffs = defaultStaffs;
+                    }
+                    bindRealtimeData();
+                });
+            } else {
+                staffs = JSON.parse(localStorage.getItem('salonStaffs')) || defaultStaffs;
+                bindRealtimeData();
+            }
+        }
+
+        function updateDayOfWeek() {
+            let [y, m, d] = document.getElementById('datePicker').value.split('-');
+            let dateObj = new Date(y, m - 1, d);
+            document.getElementById('dayOfWeek').innerText = t.days[dateObj.getDay()];
+        }
+
+        function changeDate(days) {
+            const animWrapper = document.getElementById('animationWrapper');
+            
+            // 1. 播放滑出动画
+            animWrapper.className = days > 0 ? 'slide-out-left' : 'slide-out-right';
+            
+            // 2. 等待动画结束(150ms)后，更新日期和数据
+            setTimeout(() => {
+                let [y, m, d] = document.getElementById('datePicker').value.split('-');
+                let dateObj = new Date(y, m - 1, d);
+                dateObj.setDate(dateObj.getDate() + days);
+                
+                // 本地计算防止时区错乱
+                let nextYear = dateObj.getFullYear();
+                let nextMonth = String(dateObj.getMonth() + 1).padStart(2, '0');
+                let nextDay = String(dateObj.getDate()).padStart(2, '0');
+                currentDate = `${nextYear}-${nextMonth}-${nextDay}`;
+                
+                document.getElementById('datePicker').value = currentDate;
+                updateDayOfWeek();
+                showLateHours = false;
+                bindRealtimeData();
+
+                // 3. 播放新数据的滑入动画
+                animWrapper.className = days > 0 ? 'slide-in-right' : 'slide-in-left';
+
+                // 4. 清除动画样式
+                setTimeout(() => {
+                    animWrapper.className = '';
+                }, 150);
+            }, 150);
+        }
+
+        function loadDate() {
+            const animWrapper = document.getElementById('animationWrapper');
+            
+            // 手动选择日期时使用淡入淡出更柔和
+            animWrapper.className = 'fade-out';
+            
+            setTimeout(() => {
+                currentDate = document.getElementById('datePicker').value;
+                updateDayOfWeek();
+                showLateHours = false;
+                bindRealtimeData();
+                
+                animWrapper.className = 'fade-in';
+                setTimeout(() => {
+                    animWrapper.className = '';
+                }, 150);
+            }, 150);
+        }
+
+        function showSaveIndicator() {
+            const indicator = document.getElementById('saveIndicator');
+            indicator.style.opacity = '1';
+            setTimeout(() => {
+                indicator.style.opacity = '0';
+            }, 1500);
+        }
+
+        function editStaff() {
+            let currentStaffs = staffs.join(" , ");
+            let newStaffs = prompt(t.staffPrompt, currentStaffs);
+            
+            if (newStaffs !== null && newStaffs.trim() !== "") {
+                staffs = newStaffs.split(/[，,]/).map(s => s.trim()).filter(s => s !== "");
+                if (db) {
+                    db.ref('config/staffs').set(staffs);
+                } else {
+                    localStorage.setItem('salonStaffs', JSON.stringify(staffs));
+                    bindRealtimeData();
+                }
+            }
+        }
+
+        function sanitizeKey(key) {
+            return key.replace(/[\.\#\$\[\]\/]/g, "_");
+        }
+
+        function bindRealtimeData() {
+            if (!db) {
+                renderTable();
+                return;
+            }
+
+            if (currentListener) {
+                db.ref('data/' + currentDate).off('value', currentListener);
+            }
+
+            currentListener = db.ref('data/' + currentDate).on('value', (snapshot) => {
+                const dayData = snapshot.val() || {};
+                leaveStatusData = dayData.leaves || {};
+                cachedAppointments = dayData.appointments || {};
+
+                let hasLateAppointment = false;
+                staffs.forEach(staff => {
+                    const safeStaff = sanitizeKey(staff);
+                    lateTimes.forEach(time => {
+                        const safeTime = sanitizeKey(time);
+                        const val = cachedAppointments[`${safeTime}_${safeStaff}`];
+                        if (val && val.trim() !== "") {
+                            hasLateAppointment = true;
+                        }
+                    });
+                });
+
+                if (hasLateAppointment) {
+                    showLateHours = true;
+                }
+
+                renderTable();
+
+                staffs.forEach(staff => {
+                    const safeStaff = sanitizeKey(staff);
+                    [...regularTimes, ...lateTimes].forEach(time => {
+                        const safeTime = sanitizeKey(time);
+                        const cellId = `cell_${safeTime}_${safeStaff}`;
+                        const cell = document.getElementById(cellId);
+                        if (cell && document.activeElement !== cell) {
+                            cell.innerText = cachedAppointments[`${safeTime}_${safeStaff}`] || '';
+                        }
+                    });
+                });
+            });
+        }
+
+        function toggleStaffLeave(staff) {
+            const safeStaff = sanitizeKey(staff);
+            const currentStatus = leaveStatusData[safeStaff] || false;
+            
+            let msg = currentStatus ? t.confirmNormal : t.confirmLeave;
+            msg = msg.replace("{name}", staff);
+            
+            if (!confirm(msg)) {
+                return;
+            }
+
+            const newStatus = !currentStatus;
+
+            if (db) {
+                db.ref(`data/${currentDate}/leaves/${safeStaff}`).set(newStatus);
+            } else {
+                leaveStatusData[safeStaff] = newStatus;
+                renderTable();
+            }
+            showSaveIndicator();
+        }
+
+        function saveAppointment(time, staff, value) {
+            const safeStaff = sanitizeKey(staff);
+            if (leaveStatusData[safeStaff]) return;
+
+            const safeTime = sanitizeKey(time);
+            const val = value.trim();
+
+            if (db) {
+                const itemRef = db.ref(`data/${currentDate}/appointments/${safeTime}_${safeStaff}`);
+                if (val !== '') {
+                    itemRef.set(val);
+                } else {
+                    itemRef.remove();
+                }
+            }
+            showSaveIndicator();
+        }
+
+        function toggleLateHours() {
+            showLateHours = !showLateHours;
+            const rows = document.querySelectorAll('.late-hour-row');
+            const btn = document.getElementById('toggleLateBtn');
+            rows.forEach(r => r.style.display = showLateHours ? 'table-row' : 'none');
+            btn.innerText = showLateHours ? t.hideLate : t.showLate;
+        }
+
+        function createTimeRow(time, isLate) {
+            let tr = document.createElement('tr');
+            if (isLate) tr.className = 'late-hour-row';
+            
+            let tdTime = document.createElement('td');
+            tdTime.innerText = time;
+            tr.appendChild(tdTime);
+
+            staffs.forEach(staff => {
+                let td = document.createElement('td');
+                const safeStaff = sanitizeKey(staff);
+                const safeTime = sanitizeKey(time);
+                td.id = `cell_${safeTime}_${safeStaff}`;
+                
+                const isOnLeave = leaveStatusData[safeStaff] || false;
+                if (isOnLeave) {
+                    td.className = "on-leave-cell";
+                    td.contentEditable = "false";
+                    td.innerText = cachedAppointments[`${safeTime}_${safeStaff}`] || '';
+                } else {
+                    td.className = "";
+                    td.contentEditable = "true";
+                    td.setAttribute("data-placeholder", t.placeholder);
+                    td.innerText = cachedAppointments[`${safeTime}_${safeStaff}`] || '';
+                }
+                
+                td.onblur = function() {
+                    saveAppointment(time, staff, td.innerText);
+                };
+                
+                tr.appendChild(td);
+            });
+            return tr;
+        }
+
+        function renderTable() {
+            const thead = document.getElementById('tableHead');
+            thead.innerHTML = '';
+            let trHead = document.createElement('tr');
+            
+            let thTime = document.createElement('th');
+            thTime.innerText = t.timeCol;
+            trHead.appendChild(thTime);
+            
+            staffs.forEach(staff => {
+                let th = document.createElement('th');
+                const safeStaff = sanitizeKey(staff);
+                const isOnLeave = leaveStatusData[safeStaff] || false;
+                
+                if (isOnLeave) {
+                    th.className = "on-leave-header";
+                    th.innerText = staff + t.leaveStatus;
+                } else {
+                    th.className = "";
+                    th.innerText = staff;
+                }
+
+                th.onclick = function() {
+                    toggleStaffLeave(staff);
+                };
+
+                trHead.appendChild(th);
+            });
+            thead.appendChild(trHead);
+
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            
+            regularTimes.forEach(time => {
+                tbody.appendChild(createTimeRow(time, false));
+            });
+            
+            let trToggle = document.createElement('tr');
+            trToggle.className = 'toggle-row';
+            let tdToggle = document.createElement('td');
+            tdToggle.colSpan = staffs.length + 1;
+            tdToggle.id = 'toggleLateBtn';
+            tdToggle.innerText = showLateHours ? t.hideLate : t.showLate;
+            tdToggle.onclick = toggleLateHours;
+            trToggle.appendChild(tdToggle);
+            tbody.appendChild(trToggle);
+            
+            lateTimes.forEach(time => {
+                let tr = createTimeRow(time, true);
+                tr.style.display = showLateHours ? 'table-row' : 'none';
+                tbody.appendChild(tr);
+            });
+
+            const footerCell = document.getElementById('footerCell');
+            if (footerCell) {
+                footerCell.colSpan = staffs.length + 1;
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
