@@ -15,9 +15,10 @@
             --accent-color: #d35400;
             --night-color: #34495e;
         }
-        /* 锁死网页外层，禁止全局回弹，变成 App 模式 */
+        /* 彻底锁死 iPad 和 Safari 外层，禁止全局回弹 */
         html, body {
             height: 100%;
+            height: 100dvh; /* 引入动态视口高度，完美避开工具栏遮挡 */
             margin: 0;
             padding: 0;
             overflow: hidden; 
@@ -29,6 +30,12 @@
             color: #333;
             display: flex;
             flex-direction: column; 
+            position: fixed; /* iPad 专属锁死大法：绝对固定在屏幕可视区内 */
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
         }
         .header {
             background-color: var(--primary-color);
